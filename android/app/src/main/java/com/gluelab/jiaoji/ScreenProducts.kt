@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
@@ -230,20 +231,19 @@ fun ProductsScreen(state: AppState) {
             onDismissRequest = { fridge = false },
             title = { Text("冰箱降温 · 定时", style = MaterialTheme.typography.titleMedium) },
             text = {
-                Column {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                     Text(
                         "点一个分钟数就交给系统时钟，到点会响；放冰箱前按一下，别忘。",
                         style = MaterialTheme.typography.bodySmall,
                         color = Ink3,
                     )
                     Spacer(Modifier.height(10.dp))
-                    (0 until 4).forEach { row ->
+                    (1..35).chunked(5).forEach { rowNums ->
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.padding(bottom = 6.dp),
                         ) {
-                            (1..5).forEach { col ->
-                                val m = row * 5 + col
+                            rowNums.forEach { m ->
                                 Surface(
                                     onClick = {
                                         fridge = false
@@ -258,15 +258,10 @@ fun ProductsScreen(state: AppState) {
                                     },
                                     color = SoftBg,
                                     shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.weight(1f).height(46.dp),
+                                    modifier = Modifier.weight(1f).height(44.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            "$m",
-                                            fontSize = 16.sp,
-                                            color = Ink,
-                                            fontWeight = FontWeight.Medium,
-                                        )
+                                        Text("$m", fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium)
                                     }
                                 }
                             }
