@@ -35,6 +35,8 @@
   - 一个产品只有一条条件 → 直接交给系统时钟；
   - **有多条条件 → 先弹一层让你选**（比如安徽万安的 170℃×20 分 / 210℃×20 分）；
   - 用的是 Android 标准动作 `android.intent.action.SET_TIMER`，OPPO/华为/小米/三星自带时钟都认，
+    小米（com.android.deskclock）的 `HandleSetAlarmActivity` 是导出的、只挂 `SET_ALARM` 这个 normal 级权限，
+    所以我们显式再指一次这个组件，并用 `ShortcutTrampolineActivity`（START_TIMER，无权限）兜底，
     **不需要任何权限**，也不用跟厂商谈合作；到点由系统响铃 + 震动 + 锁屏提醒，App 被杀也不影响；
   - 极少数机型没有能接这个动作的时钟 App，才退回应用内计时（那条计时条就是兜底）。
 - **长按 = 编辑**：改名字、增删烘烤条件、配电泳板。

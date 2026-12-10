@@ -1,6 +1,7 @@
 package com.gluelab.jiaoji
 
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.provider.AlarmClock as AC
@@ -15,6 +16,14 @@ import android.provider.AlarmClock as AC
  *  · 但同一个时钟里还有一条**没有权限保护**的路：`com.oplus.alarmclock.AlarmClock`
  *    （exported=true），它接的是 `com.oplus.alarmclock.AI_SET_TIMER` ——
  *    这正是 ColorOS 内部把标准 SET_TIMER 转发过去时用的 action。
+ *
+ * 小米/红米（com.android.deskclock，HyperOS 18.x）反过来：`HandleSetAlarmActivity` 是**导出**的，
+ * 只挂了 `com.android.alarm.permission.SET_ALARM`（框架 normal 级，装包即授予），所以标准的
+ * SET_TIMER 本来就能进去。它内部（handleSetTimer）逻辑很干净：
+ *   · 没有 `android.intent.extra.alarm.LENGTH` → 只把界面跳到计时页（navigation_tab）
+ *   · 有 LENGTH(秒) > 0 → 直接写库并 startService 起 TimerService，界面都不用露脸
+ * 所以给小米补一步「显式指定 HandleSetAlarmActivity」，防止 MIUI 的意图拦截把请求拆去别处；
+ * 再补一步 ShortcutTrampolineActivity（START_TIMER，无权限）当最后的「至少把计时页打开」。
  *
  * 所以这里按「标准 → 厂商 → 闹钟 → 应用内」四级依次尝试，哪一级成功就用哪一级。
  */
@@ -47,6 +56,22 @@ object SystemTimer {
             Attempt("ColorOS AI_SET_TIMER", base("com.coloros.alarmclock.AI_SET_TIMER")),
             Attempt("OPPO 时钟主界面", base("com.oplus.alarmclock.AlarmClock")),
             Attempt("ColorOS 时钟主界面", base("com.coloros.alarmclock.AlarmClock")),
+            // 小米：显式指到 HandleSetAlarmActivity，避免被意图拦截拆走
+            Attempt(
+                "小米 时钟（显式）",
+                base(AC.ACTION_SET_TIMER).setComponent(
+                    ComponentName("com.android.deskclock", "com.android.deskclock.HandleSetAlarmActivity")
+                ),
+            ),
+            // 小米：只打开计时页（不带时长），给用户自己按
+            Attempt(
+                "小米 计时页",
+                Intent("com.android.deskclock.shortcut.START_TIMER")
+                    .setComponent(
+                        ComponentName("com.android.deskclock", "com.android.deskclock.ShortcutTrampolineActivity")
+                    )
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            ),
         )
     }
 

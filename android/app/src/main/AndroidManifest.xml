@@ -26,6 +26,11 @@
         <intent><action android:name="com.coloros.alarmclock.AI_SET_TIMER" /></intent>
         <intent><action android:name="com.oplus.alarmclock.AlarmClock" /></intent>
         <intent><action android:name="com.coloros.alarmclock.AlarmClock" /></intent>
+        <!-- 小米 / HyperOS 时钟（com.android.deskclock）：标准通道 + 只开计时页的快捷入口 -->
+        <intent>
+            <action android:name="com.android.deskclock.shortcut.START_TIMER" />
+        </intent>
+        <package android:name="com.android.deskclock" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:mimeType="text/calendar" />
