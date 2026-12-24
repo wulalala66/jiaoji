@@ -7,7 +7,7 @@ import { el, downloadBlob, todayText } from "./utils.js";
 import { actions, getState } from "./store.js";
 import { confirmDialog, copyText, toast } from "./ui.js";
 
-const VERSION = "3.6.5";
+const VERSION = "3.7.0";
 
 export function renderSettings(root) {
   const state = getState();
@@ -66,7 +66,6 @@ export function renderSettings(root) {
       "section",
       { class: "card" },
       el("div", { class: "card-title" }, "💾 数据"),
-      el("p", { class: "hint" }, "产品条件表、电泳板、比重记录都存在这台设备的浏览器里，没有账号、没有云同步。"),
       el(
         "button",
         {
@@ -93,7 +92,6 @@ export function renderSettings(root) {
       el("div", { class: "card-title" }, "ℹ️ 关于"),
       kv("版本", VERSION),
       kv("数据", `${state.products.length} 条产品条件 · ${state.densityLog.length} 条比重记录`),
-      el("p", { class: "hint" }, "胶记 · 胶粘剂实验室的随身工具：比重计算、产品条件表与烘烤计时。"),
       el(
         "button",
         {

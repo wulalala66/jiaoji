@@ -5,6 +5,7 @@
 import { el, $, clear } from "./utils.js";
 import { initStore } from "./store.js";
 import { renderDensity } from "./density.js";
+import { renderTools } from "./tools.js";
 import { renderProducts } from "./products.js";
 import { renderSettings } from "./settings.js";
 import { closeSheet, toast } from "./ui.js";
@@ -18,6 +19,7 @@ let currentRoute = "";
 const TABS = [
   { hash: "#/products", icon: "📋", label: "条件表", match: ["products"] },
   { hash: "#/density", icon: "⚖️", label: "比重", match: ["density"] },
+  { hash: "#/tools", icon: "🧰", label: "工具", match: ["tools"] },
   { hash: "#/settings", icon: "⚙️", label: "设置", match: ["settings"] },
 ];
 
@@ -58,6 +60,9 @@ function render() {
         break;
       case "settings":
         renderSettings(root, { navigate });
+        break;
+      case "tools":
+        renderTools(root);
         break;
       case "density":
       default:

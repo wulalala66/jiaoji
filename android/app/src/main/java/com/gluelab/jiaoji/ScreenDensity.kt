@@ -149,12 +149,6 @@ fun DensityScreen() {
                         QuickNum(m5, { setAt(4, it) }, "M5 可空", Modifier.weight(1f), focus[4], 5, { goNext(4) })
                         QuickNum(m6, { setAt(5, it) }, "M6 可空", Modifier.weight(1f), focus[5], 6, { goNext(5) })
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "直接敲数字：输 3 2 1 就是 3.21，小数点不用自己打；用键盘右下角「下一项」切到下一格。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Ink3,
-                    )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         "d1=M3−M1  d2=M4−M2  d3=M5−M1  d4=M6−M2\n" +
@@ -171,14 +165,6 @@ fun DensityScreen() {
                         ResultBox("比重", DensityCalc.text(r.specific, 4), Modifier.weight(1f))
                         ResultBox("固体成分", if (hasSolid) DensityCalc.text(r.solid, 3) + " %" else "—", Modifier.weight(1f))
                         ResultBox("发泡率", if (hasSolid) DensityCalc.text(r.foam, 3) + " %" else "—", Modifier.weight(1f))
-                    }
-                    if (!hasSolid) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "填上 M5、M6（固份）才会算固体成分和发泡率；只算比重时前四个值就够了。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Ink2,
-                        )
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(

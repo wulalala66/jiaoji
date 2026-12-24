@@ -76,7 +76,6 @@ export function renderDensity(root) {
         resultBox("固体成分", r.solid === null ? "—" : fixed(r.solid, 3) + " %", r.solid === null),
         resultBox("发泡率", r.foam === null ? "—" : fixed(r.foam, 3) + " %", r.foam === null)
       ),
-      r.hasSolid ? null : el("p", { class: "hint" }, "填上 M5、M6（固份）才会算固体成分和发泡率；只算比重时前四个值就够了。"),
       el("p", { class: "hint mono" }, `d1 ${fixed(r.d1, 2)}   d2 ${fixed(r.d2, 2)}   d3 ${fixed(r.d3, 2)}   d4 ${fixed(r.d4, 2)}`)
     );
     saveBtn.disabled = r.specific === null;
@@ -226,8 +225,6 @@ export function renderDensity(root) {
       el(
         "p",
         { class: "hint" },
-        "直接敲数字：输 3 2 1 就是 3.21，小数点不用自己打。",
-        el("br"),
         "比重 = d1/(d1−d2)；固体成分 = d3/d1×100；发泡率 = ((d3−d4)/(d1−d2)−1)×100"
       )
     )

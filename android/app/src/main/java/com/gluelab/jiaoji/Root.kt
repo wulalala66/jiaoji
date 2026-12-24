@@ -29,10 +29,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 三个工具：比重 / 条件表 / 设置 */
+/** 四个页面：条件表 / 比重 / 工具 / 设置 */
 sealed interface Screen {
     data object Density : Screen
     data object Products : Screen
+    data object Tools : Screen
     data object Settings : Screen
 }
 
@@ -50,6 +51,7 @@ fun Root() {
             when (screen) {
                 is Screen.Density -> DensityScreen()
                 is Screen.Products -> ProductsScreen(state = state)
+                is Screen.Tools -> ToolsScreen()
                 is Screen.Settings -> SettingsScreen(state = state)
             }
         }
@@ -65,6 +67,7 @@ private fun BottomBar(current: Screen, onSelect: (Screen) -> Unit) {
         ) {
             TabItem("📋", "条件表", current is Screen.Products) { onSelect(Screen.Products) }
             TabItem("⚖️", "比重", current is Screen.Density) { onSelect(Screen.Density) }
+            TabItem("🧰", "工具", current is Screen.Tools) { onSelect(Screen.Tools) }
             TabItem("⚙️", "设置", current is Screen.Settings) { onSelect(Screen.Settings) }
         }
     }

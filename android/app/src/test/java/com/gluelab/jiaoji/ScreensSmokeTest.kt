@@ -64,6 +64,11 @@ class ScreensSmokeTest {
     }
 
     @Test(timeout = 120_000)
+    fun tools() {
+        smoke { ToolsScreen() }
+    }
+
+    @Test(timeout = 120_000)
     fun settings() {
         smoke { s -> SettingsScreen(s) }
     }

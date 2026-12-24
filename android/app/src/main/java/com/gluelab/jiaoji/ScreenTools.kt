@@ -1,0 +1,229 @@
+package com.gluelab.jiaoji
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import java.util.Locale
+
+/**
+ * 工具：实验室里常做的两个小换算。
+ *   · 拉伸强度：三次测量的平均值（每次十以内、三位小数）
+ *   · 断裂伸长率：三次测量的平均值 ÷ 25（百分数）
+ * 这里只算不存，离开页面不保留。
+ */
+@Composable
+fun ToolsScreen() {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+            Text("工具", style = MaterialTheme.typography.titleLarge, color = Ink)
+        }
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            TensileCard()
+            ElongationCard()
+            Spacer(Modifier.height(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun TensileCard() {
+    val vals = remember { mutableStateListOf("", "", "") }
+    val focus = remember { List(3) { FocusRequester() } }
+    val nums = vals.map { it.toDoubleOrNull() }
+    val avg = if (nums.all { it != null }) nums.sumOf { it!! } / 3.0 else null
+
+    AppCard {
+        Text("拉伸强度", style = MaterialTheme.typography.labelMedium, color = Ink3)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (i in 0 until 3) {
+                DecField(
+                    value = vals[i],
+                    onChange = { vals[i] = it },
+                    label = "第 ${i + 1} 次",
+                    modifier = Modifier.weight(1f),
+                    requester = focus[i],
+                    next = i < 2,
+                    onDone = { focus[(i + 1).coerceAtMost(2)].requestFocus() },
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ToolResultBox(
+                "平均值（MPa）",
+                if (avg != null) fmt3(avg) else "—",
+                Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ElongationCard() {
+    val vals = remember { mutableStateListOf("", "", "") }
+    val focus = remember { List(3) { FocusRequester() } }
+    val nums = vals.map { it.toDoubleOrNull() }
+    val avg = if (nums.all { it != null }) nums.sumOf { it!! } / 3.0 else null
+    val ratio = avg?.div(25.0)
+
+    AppCard {
+        Text("断裂伸长率", style = MaterialTheme.typography.labelMedium, color = Ink3)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (i in 0 until 3) {
+                IntField(
+                    value = vals[i],
+                    onChange = { vals[i] = it },
+                    label = "第 ${i + 1} 次",
+                    modifier = Modifier.weight(1f),
+                    requester = focus[i],
+                    next = i < 2,
+                    onDone = { focus[(i + 1).coerceAtMost(2)].requestFocus() },
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ToolResultBox("平均值", if (avg != null) fmt1(avg) else "—", Modifier.weight(1f))
+            ToolResultBox(
+                "断裂伸长率",
+                if (ratio != null) fmt1(ratio * 100.0) + " %" else "—",
+                Modifier.weight(1f),
+            )
+        }
+        if (ratio != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "平均值 ÷ 25 = ${fmt2(ratio)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = Ink3,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolResultBox(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .background(CardBg)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Ink3, maxLines = 1)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            value,
+            style = MaterialTheme.typography.titleLarge,
+            color = if (value == "—") Ink3 else Ink,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
+private fun fmt1(v: Double): String = String.format(Locale.US, "%.1f", v)
+private fun fmt2(v: Double): String = String.format(Locale.US, "%.2f", v)
+private fun fmt3(v: Double): String = String.format(Locale.US, "%.3f", v)
+
+/** 十以内三位小数：敲 2 3 4 5 → 2.345 */
+@Composable
+private fun DecField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    requester: FocusRequester,
+    next: Boolean,
+    onDone: () -> Unit,
+) {
+    var tv by remember(value) { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    OutlinedTextField(
+        value = tv,
+        onValueChange = { nv ->
+            val d = nv.text.filter { it.isDigit() }.take(4)
+            val v = when {
+                d.isEmpty() -> ""
+                d.length == 1 -> d
+                else -> d[0].toString() + "." + d.substring(1)
+            }
+            tv = TextFieldValue(v, TextRange(v.length))
+            onChange(v)
+        },
+        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+        singleLine = true,
+        modifier = modifier.focusRequester(requester),
+        textStyle = MaterialTheme.typography.bodyLarge,
+        colors = fieldColors(),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Number,
+            imeAction = if (next) ImeAction.Next else ImeAction.Done,
+        ),
+        keyboardActions = KeyboardActions(onNext = { onDone() }, onDone = { onDone() }),
+    )
+}
+
+/** 整数：只收数字，最多三位 */
+@Composable
+private fun IntField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    requester: FocusRequester,
+    next: Boolean,
+    onDone: () -> Unit,
+) {
+    var tv by remember(value) { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    OutlinedTextField(
+        value = tv,
+        onValueChange = { nv ->
+            val v = nv.text.filter { it.isDigit() }.take(3)
+            tv = TextFieldValue(v, TextRange(v.length))
+            onChange(v)
+        },
+        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+        singleLine = true,
+        modifier = modifier.focusRequester(requester),
+        textStyle = MaterialTheme.typography.bodyLarge,
+        colors = fieldColors(),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Number,
+            imeAction = if (next) ImeAction.Next else ImeAction.Done,
+        ),
+        keyboardActions = KeyboardActions(onNext = { onDone() }, onDone = { onDone() }),
+    )
+}

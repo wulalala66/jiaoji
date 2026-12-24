@@ -56,12 +56,6 @@ fun SettingsScreen(state: AppState) {
 
             SectionHeader("数据")
             AppCard {
-                Text(
-                    "配方和条件表都存在这台手机上，没有账号、没有云同步。换手机用下面两个按钮搬。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Ink3,
-                )
-                Spacer(Modifier.height(10.dp))
                 PrimaryButton("导出备份（JSON）") {
                     Share.json(ctx, "胶记备份.json", Repo.I.exportJson())
                 }
@@ -72,23 +66,10 @@ fun SettingsScreen(state: AppState) {
                 }
                 Spacer(Modifier.height(8.dp))
                 PrimaryButton("清空所有数据", enabled = true) { confirmClear = true }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "导入会覆盖当前的条件表和比重记录。也可以把 .json 发到微信，点开后选「用其他应用打开 → 胶记」。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Ink3,
-                )
             }
 
             SectionHeader("系统时钟")
             AppCard {
-                Text(
-                    "点烘烤条件时会交给系统时钟计时。如果那台机器上一直没反应，" +
-                        "点下面的按钮，把结果复制发给我，我就能知道该用哪个入口。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Ink3,
-                )
-                Spacer(Modifier.height(10.dp))
                 PrimaryButton("检测系统时钟") {
                     Share.text(ctx, "胶记 · 系统时钟自检", SystemTimer.probeReport(ctx))
                 }
@@ -99,12 +80,6 @@ fun SettingsScreen(state: AppState) {
                 KeyValue("版本", BuildConfig.VERSION_NAME)
                 KeyValue("包名", BuildConfig.APPLICATION_ID)
                 KeyValue("数据", "${state.products.size} 条产品条件 · ${state.densityLog.size} 条比重记录")
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "胶记 · 胶粘剂实验室的随身工具：比重计算、产品条件表与烘烤计时。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Ink3,
-                )
             }
 
             Spacer(Modifier.height(24.dp))

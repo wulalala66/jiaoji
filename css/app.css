@@ -301,6 +301,12 @@ select.input {
   gap: 8px;
 }
 
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
 .row-gap {
   display: flex;
   gap: 8px;
@@ -660,6 +666,9 @@ select.input {
   grid-template-columns: 1fr 1fr 1fr;
   gap: 8px;
 }
+
+.result-row.two { grid-template-columns: 1fr 1fr; }
+.result-row.one { grid-template-columns: 1fr; }
 
 .result-box {
   background: #fff;
