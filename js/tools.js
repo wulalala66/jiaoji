@@ -148,4 +148,25 @@ export function renderTools(root) {
     }
   };
   elongCard.addEventListener("input", refreshNote);
+
+  root.appendChild(
+    el(
+      "div",
+      { class: "row-gap" },
+      el(
+        "button",
+        {
+          class: "btn btn-ghost",
+          type: "button",
+          onclick: () => {
+            root.querySelectorAll("input.num").forEach((i) => {
+              i.value = "";
+              i.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+          },
+        },
+        "清空"
+      )
+    )
+  );
 }

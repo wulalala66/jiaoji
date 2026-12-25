@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.util.Locale
 
 /**
@@ -42,6 +44,10 @@ import java.util.Locale
  */
 @Composable
 fun ToolsScreen() {
+    val tensile = remember { mutableStateListOf("", "", "") }
+    val elong = remember { mutableStateListOf("", "", "") }
+    val focus = remember { List(6) { FocusRequester() } }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
             Text("工具", style = MaterialTheme.typography.titleLarge, color = Ink)
@@ -50,17 +56,22 @@ fun ToolsScreen() {
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            TensileCard()
-            ElongationCard()
+            TensileCard(vals = tensile, focus = focus, base = 0)
+            ElongationCard(vals = elong, focus = focus, base = 3)
+            OutlinedButton(
+                onClick = {
+                    tensile.indices.forEach { tensile[it] = "" }
+                    elong.indices.forEach { elong[it] = "" }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("清空", color = Ink, fontSize = 15.sp) }
             Spacer(Modifier.height(18.dp))
         }
     }
 }
 
 @Composable
-private fun TensileCard() {
-    val vals = remember { mutableStateListOf("", "", "") }
-    val focus = remember { List(3) { FocusRequester() } }
+private fun TensileCard(vals: MutableList<String>, focus: List<FocusRequester>, base: Int) {
     val nums = vals.map { it.toDoubleOrNull() }
     val avg = if (nums.all { it != null }) nums.sumOf { it!! } / 3.0 else null
 
@@ -74,9 +85,9 @@ private fun TensileCard() {
                     onChange = { vals[i] = it },
                     label = "第 ${i + 1} 次",
                     modifier = Modifier.weight(1f),
-                    requester = focus[i],
+                    requester = focus[base + i],
                     next = i < 2,
-                    onDone = { focus[(i + 1).coerceAtMost(2)].requestFocus() },
+                    onDone = { focus[base + (i + 1).coerceAtMost(2)].requestFocus() },
                 )
             }
         }
@@ -92,9 +103,7 @@ private fun TensileCard() {
 }
 
 @Composable
-private fun ElongationCard() {
-    val vals = remember { mutableStateListOf("", "", "") }
-    val focus = remember { List(3) { FocusRequester() } }
+private fun ElongationCard(vals: MutableList<String>, focus: List<FocusRequester>, base: Int) {
     val nums = vals.map { it.toDoubleOrNull() }
     val avg = if (nums.all { it != null }) nums.sumOf { it!! } / 3.0 else null
     val ratio = avg?.div(25.0)
@@ -109,9 +118,9 @@ private fun ElongationCard() {
                     onChange = { vals[i] = it },
                     label = "第 ${i + 1} 次",
                     modifier = Modifier.weight(1f),
-                    requester = focus[i],
+                    requester = focus[base + i],
                     next = i < 2,
-                    onDone = { focus[(i + 1).coerceAtMost(2)].requestFocus() },
+                    onDone = { focus[base + (i + 1).coerceAtMost(2)].requestFocus() },
                 )
             }
         }
