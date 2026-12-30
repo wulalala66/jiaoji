@@ -12,6 +12,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -91,6 +92,19 @@ object TempReminder {
         cancelNotification(ctx)
         save(ctx, s)
         arm(ctx, s)
+        sync(ctx)
+    }
+
+    /** 按当前状态拉起/停掉常驻前台服务（已停止时，前台服务负责在后台到点提醒） */
+    fun sync(ctx: Context) {
+        val app = ctx.applicationContext
+        runCatching {
+            if (_state.value.running) {
+                ContextCompat.startForegroundService(app, Intent(app, ReminderService::class.java))
+            } else {
+                app.stopService(Intent(app, ReminderService::class.java))
+            }
+        }
     }
 
     /** 停止当前这一轮，保留进度（下次开始会重新计时） */
@@ -98,6 +112,7 @@ object TempReminder {
     fun stop(ctx: Context) {
         disarm(ctx)
         save(ctx, _state.value.copy(running = false))
+        sync(ctx)
     }
 
     /** 回到未开始状态 */
@@ -106,6 +121,7 @@ object TempReminder {
         disarm(ctx)
         cancelNotification(ctx)
         save(ctx, ReminderState())
+        sync(ctx)
     }
 
     /**
@@ -145,6 +161,7 @@ object TempReminder {
         tick(app, now)
         val cur = _state.value
         if (cur.running) arm(app, cur)
+        sync(app)
     }
 
     // ---------------- 闹钟（任意时刻只有一个）
@@ -242,7 +259,10 @@ class ReminderReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         TempReminder.init(app)
         when (intent.action) {
-            TempReminder.ACTION -> TempReminder.tick(app)
+            TempReminder.ACTION -> {
+                TempReminder.tick(app)
+                TempReminder.sync(app)
+            }
             Intent.ACTION_BOOT_COMPLETED -> TempReminder.rearm(app)
         }
     }

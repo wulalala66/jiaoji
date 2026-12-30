@@ -20,6 +20,8 @@ class App : Application() {
         Repo.I.init(this)
         TempReminder.init(this)
         TimerAlert.ensureChannel(this)
+        ReminderService.ensureOngoingChannel(this)
+        if (TempReminder.state.value.running) TempReminder.sync(this)
 
         // 老版本留下的通知（闹钟/计时器）：一律清掉
         runCatching {

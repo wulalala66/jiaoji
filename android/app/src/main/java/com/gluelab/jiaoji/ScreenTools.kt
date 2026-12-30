@@ -2,6 +2,8 @@ package com.gluelab.jiaoji
 
 import android.app.AlarmManager
 import android.content.Context
+import android.content.pm.PackageManager
+import android.provider.Settings
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -9,6 +11,8 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -265,7 +270,15 @@ private fun ReminderCard() {
     val ctx = LocalContext.current
     val rs by TempReminder.state.collectAsState()
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
+            Toast.makeText(ctx, "没给通知权限，到点提醒弹不出来；请到系统设置里给「胶记」开通知", Toast.LENGTH_LONG).show()
+        }
+    }
+    val notifOff = remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        notifOff.value = !NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+    }
 
     LaunchedEffect(rs.running) {
         while (rs.running) {
@@ -331,8 +344,12 @@ private fun ReminderCard() {
             Spacer(Modifier.height(10.dp))
             Button(
                 onClick = {
-                    if (Build.VERSION.SDK_INT >= 33) {
+                    val askFirst = Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    if (askFirst) {
                         askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    } else if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) {
+                        Toast.makeText(ctx, "通知权限被关了，到点提醒弹不出来", Toast.LENGTH_LONG).show()
                     }
                     val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am != null && !am.canScheduleExactAlarms()) {
@@ -350,6 +367,17 @@ private fun ReminderCard() {
                 shape = MaterialTheme.shapes.medium,
                 colors = ButtonDefaults.buttonColors(containerColor = Brand),
             ) { Text(if (rs.finished) "再来一轮" else "开始（1 小时 · 20 次）", fontSize = 15.sp) }
+            if (notifOff.value) {
+                TextButton(onClick = {
+                    runCatching {
+                        ctx.startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }) { Text("通知被关了，点这里去开启", color = Danger, fontSize = 13.sp) }
+            }
         }
     }
 }
