@@ -279,28 +279,9 @@ object TempReminder {
     private fun notifyNow(ctx: Context, count: Int, minute: Int, missed: Int) {
         playSound(ctx)
         vibrate(ctx)
-        runCatching {
-            ensureChannel(ctx)
-            val nm = ctx.getSystemService(NotificationManager::class.java) ?: return@runCatching
-            val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
-            val pi = open?.let {
-                PendingIntent.getActivity(
-                    ctx, 0, it,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
-            }
-            val body = if (missed > 0) "已到第 $minute 分钟（前面漏了 $missed 个点）" else "已到第 $minute 分钟"
-            val n = NotificationCompat.Builder(ctx, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                .setContentTitle("该测温度了  $count/$TOTAL")
-                .setContentText(body)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
-                .setVibrate(longArrayOf(0, 500, 250, 500))
-                .apply { pi?.let { setContentIntent(it) } }
-                .build()
-            nm.notify(NOTIFY_ID, n)
-        }
+        // 不再单独发一条「该测温度了」通知：同 App 的通知会被系统合并成一组，
+        // 常驻通知的倒计时就被挤掉、只剩省略号。到点只响铃 + 振动，
+        // 进行中的那一条由 ReminderService 更新成「第 N 次」。
     }
 
     private fun cancelNotification(ctx: Context) {
