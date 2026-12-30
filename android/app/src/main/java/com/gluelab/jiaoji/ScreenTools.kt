@@ -378,6 +378,12 @@ private fun ReminderCard() {
                             )
                         }
                     }
+                    if (!battOk.value) runCatching {
+                        ctx.startActivity(
+                            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
                     TempReminder.start(ctx)
                 },
                 modifier = Modifier.fillMaxWidth(),

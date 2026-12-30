@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,28 @@ class ReminderService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var ticker: Job? = null
     private var lastText = ""
+    private var wake: PowerManager.WakeLock? = null
+
+    /** 提醒进行期间：CPU 不休眠 + 静音音频循环防系统冻结（跟 dsh-Go 一样的两招） */
+    private fun protect() {
+        runCatching {
+            if (wake?.isHeld != true) {
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+                wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jiaoji:reminder").apply {
+                    setReferenceCounted(false)
+                    // 最长 70 分钟（任务本身 60 分钟），忘释放也会自然过期
+                    acquire(70 * 60 * 1000L)
+                }
+            }
+        }
+        SilentAudio.start()
+    }
+
+    private fun unprotect() {
+        runCatching { wake?.let { if (it.isHeld) it.release() } }
+        wake = null
+        SilentAudio.stop()
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -52,6 +75,7 @@ class ReminderService : Service() {
         } else {
             startForeground(ONGOING_ID, n)
         }
+        protect()
         if (ticker?.isActive != true) {
             ticker = scope.launch {
                 while (isActive) {
@@ -80,10 +104,12 @@ class ReminderService : Service() {
     override fun onDestroy() {
         ticker?.cancel()
         ticker = null
+        unprotect()
         super.onDestroy()
     }
 
     private fun stopForegroundCompat() {
+        unprotect()
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
             else @Suppress("DEPRECATION") stopForeground(true)
