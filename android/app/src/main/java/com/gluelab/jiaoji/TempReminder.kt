@@ -7,7 +7,12 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -52,7 +57,7 @@ object TempReminder {
     private const val K_RUN = "running"
     private const val K_FIN = "finished"
     private const val REQ = 7301
-    private const val CHANNEL = "jiaoji.measure"
+    private const val CHANNEL = "jiaoji.measure.v2"
     private const val NOTIFY_ID = 7302
 
     private val _state = MutableStateFlow(ReminderState())
@@ -111,6 +116,7 @@ object TempReminder {
     @Synchronized
     fun stop(ctx: Context) {
         disarm(ctx)
+        stopSound()
         save(ctx, _state.value.copy(running = false))
         sync(ctx)
     }
@@ -198,14 +204,61 @@ object TempReminder {
         if (nm.getNotificationChannel(CHANNEL) != null) return
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "氧化钙温度提醒", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "一小时 20 次查看温度"
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 500, 250, 500)
+                description = "一小时 20 次查看温度（声音由 App 自己播放闹铃，这里设为静音避免重复）"
+                setSound(null, null)
+                enableVibration(false)
             }
         )
     }
 
+    private var player: MediaPlayer? = null
+
+    /** 自己放闹铃（USAGE_ALARM，静音模式也能响），响 4 秒自动停 */
+    private fun playSound(ctx: Context) {
+        runCatching {
+            stopSound()
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                setDataSource(ctx, uri)
+                prepare()
+                start()
+            }
+            player = mp
+            Handler(Looper.getMainLooper()).postDelayed({
+                runCatching {
+                    if (player === mp) {
+                        player = null
+                        mp.stop()
+                        mp.release()
+                    }
+                }
+            }, 4_000L)
+        }
+    }
+
+    private fun stopSound() {
+        runCatching {
+            player?.let {
+                player = null
+                it.stop()
+                it.release()
+            }
+        }
+    }
+
+    fun silence(ctx: Context) {
+        stopSound()
+    }
+
     private fun notifyNow(ctx: Context, count: Int, minute: Int, missed: Int) {
+        playSound(ctx)
         vibrate(ctx)
         runCatching {
             ensureChannel(ctx)
@@ -232,6 +285,7 @@ object TempReminder {
     }
 
     private fun cancelNotification(ctx: Context) {
+        stopSound()
         runCatching {
             (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFY_ID)
         }
