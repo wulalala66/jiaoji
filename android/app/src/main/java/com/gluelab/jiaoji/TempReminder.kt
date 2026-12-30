@@ -7,12 +7,9 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.MediaPlayer
-import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
+import android.provider.Settings
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -231,45 +228,47 @@ object TempReminder {
         )
     }
 
-    private var player: MediaPlayer? = null
-
-    /** 自己放闹铃（USAGE_ALARM，静音模式也能响），响 4 秒自动停 */
+    /** 自己合成的「嘀嘀」双响铃（USAGE_ALARM，静音模式也能响，起音没有延迟），响 8 秒自动停 */
     private fun playSound(ctx: Context) {
-        runCatching {
-            stopSound()
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            val mp = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                setDataSource(ctx, uri)
-                prepare()
-                start()
-            }
-            player = mp
-            Handler(Looper.getMainLooper()).postDelayed({
-                runCatching {
-                    if (player === mp) {
-                        player = null
-                        mp.stop()
-                        mp.release()
-                    }
-                }
-            }, 4_000L)
-        }
+        AlarmTone.start(8.0)
     }
 
     private fun stopSound() {
+        AlarmTone.stop()
+    }
+
+    /**
+     * 系统是否允许本 App 发「实时活动」(promoted ongoing notification)：
+     * Android 16 的 NotificationManager.canPostPromotedNotifications()（走反射，compileSdk 35 没有该方法）。
+     * 返回 null = 这台机器不支持（Android 16 以下）。
+     */
+    fun promotionAllowed(ctx: Context): Boolean? {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return null
+        return runCatching {
+            nm.javaClass.getMethod("canPostPromotedNotifications").invoke(nm) as? Boolean
+        }.getOrNull()
+    }
+
+    /** 打开系统的「实时活动」开关页（Android 16）；打不开就退到应用的通知设置、再退到应用详情。 */
+    fun openPromotionSettings(ctx: Context) {
+        val list = ArrayList<Intent>()
+        // 渠道被调到「最低」时不可能被提升，先去渠道设置
         runCatching {
-            player?.let {
-                player = null
-                it.stop()
-                it.release()
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            val ch = nm?.getNotificationChannel(ReminderService.CHANNEL_ONGOING)
+            if (ch != null && ch.importance <= NotificationManager.IMPORTANCE_MIN) {
+                list.add(
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, ReminderService.CHANNEL_ONGOING)
+                )
             }
+        }
+        list.add(Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS").putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+        list.add(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+        list.add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+        for (i in list) {
+            if (runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
         }
     }
 

@@ -277,12 +277,14 @@ private fun ReminderCard() {
     }
     val notifOff = remember { mutableStateOf(false) }
     val battOk = remember { mutableStateOf(true) }
+    val promoOk = remember { mutableStateOf<Boolean?>(null) }
     fun refreshEnv() {
         notifOff.value = !NotificationManagerCompat.from(ctx).areNotificationsEnabled()
         battOk.value = runCatching {
             val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
             pm?.isIgnoringBatteryOptimizations(ctx.packageName) ?: true
         }.getOrDefault(true)
+        promoOk.value = TempReminder.promotionAllowed(ctx)
     }
     LaunchedEffect(Unit) { refreshEnv() }
 
@@ -385,11 +387,17 @@ private fun ReminderCard() {
                         )
                     }
                     TempReminder.start(ctx)
+                    if (promoOk.value == false) TempReminder.openPromotionSettings(ctx)
                 },
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.medium,
                 colors = ButtonDefaults.buttonColors(containerColor = Brand),
             ) { Text(if (rs.finished) "再来一轮" else "开始（1 小时 · 20 次）", fontSize = 15.sp) }
+            if (promoOk.value == false) {
+                TextButton(onClick = { TempReminder.openPromotionSettings(ctx) }) {
+                    Text("「实时活动」权限没开，流体云不会显示——点这里去打开", color = Danger, fontSize = 13.sp)
+                }
+            }
             if (notifOff.value) {
                 TextButton(onClick = {
                     runCatching {

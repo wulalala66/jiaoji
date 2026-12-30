@@ -84,7 +84,8 @@ class ReminderService : Service() {
                     val cur = TempReminder.state.value
                     if (!cur.running) break
                     // 倒计时交给系统 Chronometer 自己走；这里只在「第几次」变化时改一次通知
-                    val key = "${cur.index}:${cur.startAt}"
+                    // 实时活动权限可能刚在系统设置里被打开：状态翻转时重发一次，让系统立刻提升成流体云
+                    val key = "${cur.index}:${cur.startAt}:${TempReminder.promotionAllowed(this@ReminderService)}"
                     if (key != lastText) {
                         lastText = key
                         runCatching {
@@ -136,7 +137,9 @@ class ReminderService : Service() {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setSubText("第 ${s.index + 1} 次")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("下一次 第 ${s.index + 1} 次 · 第 ${TempReminder.OFFSETS[idx]} 分钟 · 到点会响铃并振动"))
             .setWhen(target)
             .setShowWhen(true)
             .setUsesChronometer(true)
