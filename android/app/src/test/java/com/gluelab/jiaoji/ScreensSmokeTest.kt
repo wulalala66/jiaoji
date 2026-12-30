@@ -5,6 +5,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -66,6 +67,27 @@ class ScreensSmokeTest {
     @Test(timeout = 120_000)
     fun tools() {
         smoke { ToolsScreen() }
+    }
+
+    @Test(timeout = 120_000)
+    fun reminderSchedule() {
+        val ctx = ApplicationProvider.getApplicationContext<android.app.Application>()
+        TempReminder.reset(ctx)
+        TempReminder.start(ctx, 1_000_000L)
+        assertEquals(20, TempReminder.OFFSETS.size)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60), TempReminder.OFFSETS)
+
+        TempReminder.tick(ctx, 1_000_000L + 61_000L)
+        assertEquals(1, TempReminder.state.value.index)
+
+        TempReminder.tick(ctx, 1_000_000L + 10 * 60_000L + 500L)
+        assertEquals(10, TempReminder.state.value.index)
+
+        TempReminder.tick(ctx, 1_000_000L + 60 * 60_000L)
+        assertEquals(20, TempReminder.state.value.index)
+        org.junit.Assert.assertTrue(TempReminder.state.value.finished)
+        org.junit.Assert.assertFalse(TempReminder.state.value.running)
+        TempReminder.reset(ctx)
     }
 
     @Test(timeout = 120_000)

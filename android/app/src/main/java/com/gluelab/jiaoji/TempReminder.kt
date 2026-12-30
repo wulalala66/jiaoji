@@ -1,0 +1,249 @@
+package com.gluelab.jiaoji
+
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** 一次提醒任务的快照。index = 下一个待提醒的序号（0..19）。 */
+data class ReminderState(
+    val running: Boolean = false,
+    val startAt: Long = 0L,
+    val index: Int = 0,
+    val finished: Boolean = false,
+) {
+    fun offsetOf(i: Int): Int = TempReminder.OFFSETS.getOrElse(i) { 0 }
+    val nextAt: Long?
+        get() = if (running && index < TempReminder.OFFSETS.size)
+            startAt + TempReminder.OFFSETS[index] * 60_000L else null
+}
+
+/**
+ * 氧化钙水中温度测量：一小时内提醒 20 次。
+ *   第 1~10 分钟：每分钟一次（10 次）
+ *   第 15~60 分钟：每 5 分钟一次（10 次）
+ *
+ * 设计：时间表 + 单闹钟循环重设。
+ *   · 只有一张固定的偏移表 OFFSETS；
+ *   · 任何时刻系统里只有一个 AlarmManager 闹钟，到点后按 startAt + 下一个偏移重新算绝对时刻再设下一个；
+ *   · 绝对时刻算 delay，不累积误差；如果设备睡着了错过几个点，醒来一次补一条通知（注明漏了几个）并跳过；
+ *   · 状态写在独立 SharedPreferences，进程被杀/重启也能接着走（Receiver 里重新读盘）。
+ * 没有用「系统时钟」（SET_TIMER/SET_ALARM）：那个是一次性的，也不会回调我们，没法循环重设。
+ */
+object TempReminder {
+
+    val OFFSETS = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60)
+    const val TOTAL = 20
+    const val ACTION = "com.gluelab.jiaoji.MEASURE_REMIND"
+    private const val PREFS = "jiaoji_reminder"
+    private const val K_START = "startAt"
+    private const val K_INDEX = "index"
+    private const val K_RUN = "running"
+    private const val K_FIN = "finished"
+    private const val REQ = 7301
+    private const val CHANNEL = "jiaoji.measure"
+    private const val NOTIFY_ID = 7302
+
+    private val _state = MutableStateFlow(ReminderState())
+    val state: StateFlow<ReminderState> = _state
+
+    fun init(ctx: Context) {
+        _state.value = load(ctx.applicationContext)
+    }
+
+    private fun prefs(ctx: Context) =
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun load(ctx: Context): ReminderState {
+        val p = prefs(ctx)
+        return ReminderState(
+            running = p.getBoolean(K_RUN, false),
+            startAt = p.getLong(K_START, 0L),
+            index = p.getInt(K_INDEX, 0),
+            finished = p.getBoolean(K_FIN, false),
+        )
+    }
+
+    private fun save(ctx: Context, s: ReminderState) {
+        prefs(ctx).edit()
+            .putBoolean(K_RUN, s.running)
+            .putLong(K_START, s.startAt)
+            .putInt(K_INDEX, s.index)
+            .putBoolean(K_FIN, s.finished)
+            .commit()
+        _state.value = s
+    }
+
+    /** 开始新一轮（从第一分钟算起） */
+    @Synchronized
+    fun start(ctx: Context, now: Long = System.currentTimeMillis()) {
+        val s = ReminderState(running = true, startAt = now, index = 0, finished = false)
+        cancelNotification(ctx)
+        save(ctx, s)
+        arm(ctx, s)
+    }
+
+    /** 停止当前这一轮，保留进度（下次开始会重新计时） */
+    @Synchronized
+    fun stop(ctx: Context) {
+        disarm(ctx)
+        save(ctx, _state.value.copy(running = false))
+    }
+
+    /** 回到未开始状态 */
+    @Synchronized
+    fun reset(ctx: Context) {
+        disarm(ctx)
+        cancelNotification(ctx)
+        save(ctx, ReminderState())
+    }
+
+    /**
+     * 检查是否到点。可能一次跨过多个点（设备休眠），只出一条通知、把序号推到最后一个已过点之后。
+     * 没到点就什么都不做。
+     */
+    @Synchronized
+    fun tick(ctx: Context, now: Long = System.currentTimeMillis()) {
+        val app = ctx.applicationContext
+        val s = _state.value
+        if (!s.running) return
+        val elapsed = now - s.startAt
+        var last = -1
+        for (i in s.index until TOTAL) {
+            if (OFFSETS[i] * 60_000L <= elapsed) last = i else break
+        }
+        if (last < 0) return
+        val dueCount = last - s.index + 1
+        notifyNow(app, last + 1, OFFSETS[last], dueCount - 1)
+        val next = s.copy(index = last + 1)
+        if (next.index >= TOTAL) {
+            disarm(app)
+            save(app, next.copy(running = false, finished = true))
+        } else {
+            save(app, next)
+            arm(app, next)
+        }
+    }
+
+    /** 开机后把还在跑的任务重新接上 */
+    @Synchronized
+    fun rearm(ctx: Context, now: Long = System.currentTimeMillis()) {
+        val app = ctx.applicationContext
+        _state.value = load(app)
+        val s = _state.value
+        if (!s.running) return
+        tick(app, now)
+        val cur = _state.value
+        if (cur.running) arm(app, cur)
+    }
+
+    // ---------------- 闹钟（任意时刻只有一个）
+
+    private fun pending(ctx: Context): PendingIntent {
+        val i = Intent(ctx.applicationContext, ReminderReceiver::class.java).setAction(ACTION)
+        return PendingIntent.getBroadcast(
+            ctx.applicationContext, REQ, i,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun arm(ctx: Context, s: ReminderState) {
+        val target = s.nextAt ?: return
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val pi = pending(ctx)
+        val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+        runCatching {
+            if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target, pi)
+        }
+    }
+
+    private fun disarm(ctx: Context) {
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        if (am != null) runCatching { am.cancel(pending(ctx)) }
+    }
+
+    // ---------------- 通知 / 振动
+
+    private fun ensureChannel(ctx: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        if (nm.getNotificationChannel(CHANNEL) != null) return
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, "氧化钙温度提醒", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "一小时 20 次查看温度"
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 500, 250, 500)
+            }
+        )
+    }
+
+    private fun notifyNow(ctx: Context, count: Int, minute: Int, missed: Int) {
+        vibrate(ctx)
+        runCatching {
+            ensureChannel(ctx)
+            val nm = ctx.getSystemService(NotificationManager::class.java) ?: return@runCatching
+            val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+            val pi = open?.let {
+                PendingIntent.getActivity(
+                    ctx, 0, it,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            }
+            val body = if (missed > 0) "已到第 $minute 分钟（前面漏了 $missed 个点）" else "已到第 $minute 分钟"
+            val n = NotificationCompat.Builder(ctx, CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setContentTitle("该测温度了  $count/$TOTAL")
+                .setContentText(body)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setVibrate(longArrayOf(0, 500, 250, 500))
+                .apply { pi?.let { setContentIntent(it) } }
+                .build()
+            nm.notify(NOTIFY_ID, n)
+        }
+    }
+
+    private fun cancelNotification(ctx: Context) {
+        runCatching {
+            (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)?.cancel(NOTIFY_ID)
+        }
+    }
+
+    private fun vibrate(ctx: Context) {
+        runCatching {
+            val pattern = longArrayOf(0, 500, 250, 500, 250, 500)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = ctx.getSystemService(VibratorManager::class.java) ?: return
+                vm.defaultVibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            } else {
+                @Suppress("DEPRECATION")
+                val v = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+                @Suppress("DEPRECATION")
+                v.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            }
+        }
+    }
+}
+
+/** 闹钟到点 / 开机后重新接上。 */
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        TempReminder.init(app)
+        when (intent.action) {
+            TempReminder.ACTION -> TempReminder.tick(app)
+            Intent.ACTION_BOOT_COMPLETED -> TempReminder.rearm(app)
+        }
+    }
+}

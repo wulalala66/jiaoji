@@ -1,7 +1,17 @@
 package com.gluelab.jiaoji
 
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,10 +24,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextRange
@@ -34,7 +49,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 /**
  * 工具：实验室里常做的两个小换算。
@@ -65,6 +82,8 @@ fun ToolsScreen() {
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("清空", color = Ink, fontSize = 15.sp) }
+
+            ReminderCard()
             Spacer(Modifier.height(18.dp))
         }
     }
@@ -235,4 +254,102 @@ private fun IntField(
         ),
         keyboardActions = KeyboardActions(onNext = { onDone() }, onDone = { onDone() }),
     )
+}
+
+/**
+ * 氧化钙水中温度提醒：一小时内 20 次（1~10 分钟每分钟，15~60 分钟每 5 分钟）。
+ * 走 TempReminder：单闹钟循环重设 + 通知振动。
+ */
+@Composable
+private fun ReminderCard() {
+    val ctx = LocalContext.current
+    val rs by TempReminder.state.collectAsState()
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
+    LaunchedEffect(rs.running) {
+        while (rs.running) {
+            now = System.currentTimeMillis()
+            TempReminder.tick(ctx, now)
+            delay(250)
+        }
+    }
+
+    AppCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("氧化钙温度提醒", style = MaterialTheme.typography.labelMedium, color = Ink3)
+            Spacer(Modifier.weight(1f))
+            when {
+                rs.running -> Text("${rs.index} / ${TempReminder.TOTAL}", style = MaterialTheme.typography.labelMedium, color = Brand)
+                rs.finished -> Text("已完成", style = MaterialTheme.typography.labelMedium, color = Brand)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        TempReminder.OFFSETS.chunked(5).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { m ->
+                    val idx = TempReminder.OFFSETS.indexOf(m)
+                    val fired = rs.finished || rs.index > idx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(26.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(if (fired) BrandSoft else SoftBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "$m",
+                            fontSize = 11.sp,
+                            color = if (fired) Brand else Ink3,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+        }
+        if (rs.running) {
+            val next = rs.nextAt ?: 0L
+            val left = (next - now).coerceAtLeast(0L)
+            val txt = String.format(
+                Locale.US, "%02d:%02d",
+                TimeUnit.MILLISECONDS.toMinutes(left),
+                TimeUnit.MILLISECONDS.toSeconds(left) % 60,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "下一次 第 ${rs.index + 1} 次 · 第 ${rs.offsetOf(rs.index)} 分钟 · 还有 $txt",
+                style = MaterialTheme.typography.bodySmall,
+                color = Ink2,
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = { TempReminder.stop(ctx) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("停止", color = Ink, fontSize = 15.sp) }
+        } else {
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am != null && !am.canScheduleExactAlarms()) {
+                        Toast.makeText(ctx, "请允许「闹钟和提醒」，不然提醒会晚", Toast.LENGTH_LONG).show()
+                        runCatching {
+                            ctx.startActivity(
+                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.packageName))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+                    TempReminder.start(ctx)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                colors = ButtonDefaults.buttonColors(containerColor = Brand),
+            ) { Text(if (rs.finished) "再来一轮" else "开始（1 小时 · 20 次）", fontSize = 15.sp) }
+        }
+    }
 }
