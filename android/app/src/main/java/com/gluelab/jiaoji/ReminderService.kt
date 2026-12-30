@@ -101,6 +101,9 @@ class ReminderService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         }
+        // 倒计时由 SystemUI 自己走（Chronometer 用 when 作目标时刻），
+        // 进程被冻结/杀掉时系统照样一秒一跳，不会停。
+        val target = s.nextAt ?: (now + 60_000L)
         return NotificationCompat.Builder(this, CHANNEL_ONGOING)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("氧化钙温度提醒进行中  ${s.index}/${TempReminder.TOTAL}")
@@ -110,7 +113,10 @@ class ReminderService : Service() {
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
-            .setShowWhen(false)
+            .setWhen(target)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
             .apply { pi?.let { setContentIntent(it) } }
             .build()
     }
