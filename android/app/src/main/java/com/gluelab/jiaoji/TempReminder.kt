@@ -172,22 +172,42 @@ object TempReminder {
 
     // ---------------- 闹钟（任意时刻只有一个）
 
-    private fun pending(ctx: Context): PendingIntent {
-        val i = Intent(ctx.applicationContext, ReminderReceiver::class.java).setAction(ACTION)
+    private fun pending(ctx: Context, s: ReminderState? = null): PendingIntent {
+        val app = ctx.applicationContext
+        val i = Intent(app, ReminderReceiver::class.java).setAction(ACTION)
+        if (s != null) {
+            // 内容随闹钟一起带上：即使进程被回收、状态读取有延迟，Receiver 也知道该提醒哪一次
+            i.putExtra("targetAt", s.nextAt ?: 0L)
+            i.putExtra("index", s.index)
+            i.putExtra("count", s.index + 1)
+            i.putExtra("minute", s.offsetOf(s.index))
+        }
         return PendingIntent.getBroadcast(
-            ctx.applicationContext, REQ, i,
+            app, REQ, i,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
 
     private fun arm(ctx: Context, s: ReminderState) {
         val target = s.nextAt ?: return
-        val am = ctx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pi = pending(ctx)
+        val app = ctx.applicationContext
+        val am = app.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val pi = pending(ctx, s)
         val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
         runCatching {
-            if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target, pi)
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target, pi)
+            if (exact) {
+                // 用「闹钟级」闹钟（AlarmClockInfo）：系统按闹钟对待，Doze / 后台冻结都不推迟，
+                // 状态栏还会出现闹钟图标；setExactAndAllowWhileIdle 在国产系统上会被当成普通广播压后
+                val show = app.packageManager.getLaunchIntentForPackage(app.packageName)?.let {
+                    PendingIntent.getActivity(
+                        app, 0, it,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                } ?: pi
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(target, show), pi)
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target, pi)
+            }
         }
     }
 

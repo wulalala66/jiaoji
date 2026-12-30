@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
@@ -17,7 +18,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 /**
  * 氧化钙温度提醒的常驻前台服务。
@@ -59,8 +59,8 @@ class ReminderService : Service() {
                     TempReminder.tick(this@ReminderService, now)
                     val cur = TempReminder.state.value
                     if (!cur.running) break
-                    val left = ((cur.nextAt ?: now) - now).coerceAtLeast(0L) / 1000L
-                    val key = "${cur.index}:$left"
+                    // 倒计时交给系统 Chronometer 自己走；这里只在「第几次」变化时改一次通知
+                    val key = "${cur.index}:${cur.startAt}"
                     if (key != lastText) {
                         lastText = key
                         runCatching {
@@ -92,8 +92,6 @@ class ReminderService : Service() {
 
     private fun buildOngoing(s: ReminderState, now: Long): android.app.Notification {
         val idx = s.index.coerceIn(0, TempReminder.TOTAL - 1)
-        val left = ((s.nextAt ?: now) - now).coerceAtLeast(0L)
-        val mmss = String.format(Locale.US, "%02d:%02d", left / 60_000L, (left / 1000L) % 60L)
         val open = packageManager.getLaunchIntentForPackage(packageName)
         val pi = open?.let {
             PendingIntent.getActivity(
@@ -107,7 +105,7 @@ class ReminderService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ONGOING)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("氧化钙温度提醒进行中  ${s.index}/${TempReminder.TOTAL}")
-            .setContentText("下一次 第 ${s.index + 1} 次 · 第 ${TempReminder.OFFSETS[idx]} 分钟 · 还有 $mmss")
+            .setContentText("下一次 第 ${s.index + 1} 次 · 第 ${TempReminder.OFFSETS[idx]} 分钟 · 到点会响铃并振动")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -117,21 +115,26 @@ class ReminderService : Service() {
             .setShowWhen(true)
             .setUsesChronometer(true)
             .setChronometerCountDown(true)
+            // 请求系统把这条常驻通知提升为「实时活动」（Android 16 / ColorOS 16 的流体云胶囊）
+            .addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
             .apply { pi?.let { setContentIntent(it) } }
             .build()
     }
 
     companion object {
         const val ONGOING_ID = 7303
-        const val CHANNEL_ONGOING = "jiaoji.ongoing"
+        const val CHANNEL_ONGOING = "jiaoji.ongoing.v2"
 
         fun ensureOngoingChannel(ctx: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
             if (nm.getNotificationChannel(CHANNEL_ONGOING) != null) return
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ONGOING, "温度提醒进行中", NotificationManager.IMPORTANCE_LOW).apply {
+                // 用 DEFAULT（无声音不振动）：太低的重要性会被系统折叠、无法提升为实时活动/流体云
+                NotificationChannel(CHANNEL_ONGOING, "温度提醒进行中", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "提醒进行时显示在状态栏，别划掉"
+                    setSound(null, null)
+                    enableVibration(false)
                     setShowBadge(false)
                 }
             )

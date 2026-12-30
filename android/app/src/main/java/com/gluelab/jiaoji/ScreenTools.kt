@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -275,13 +276,20 @@ private fun ReminderCard() {
         }
     }
     val notifOff = remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    val battOk = remember { mutableStateOf(true) }
+    fun refreshEnv() {
         notifOff.value = !NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+        battOk.value = runCatching {
+            val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.isIgnoringBatteryOptimizations(ctx.packageName) ?: true
+        }.getOrDefault(true)
     }
+    LaunchedEffect(Unit) { refreshEnv() }
 
     LaunchedEffect(rs.running) {
         while (rs.running) {
             now = System.currentTimeMillis()
+            refreshEnv()
             TempReminder.tick(ctx, now)
             delay(250)
         }
@@ -335,6 +343,16 @@ private fun ReminderCard() {
                 color = Ink2,
             )
             Spacer(Modifier.height(10.dp))
+            if (!battOk.value) {
+                TextButton(onClick = {
+                    runCatching {
+                        ctx.startActivity(
+                            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }) { Text("后台被系统冻结会不响铃，点这里把电池优化设为「不限制」", color = Danger, fontSize = 13.sp) }
+            }
             OutlinedButton(
                 onClick = { TempReminder.stop(ctx) },
                 modifier = Modifier.fillMaxWidth(),
