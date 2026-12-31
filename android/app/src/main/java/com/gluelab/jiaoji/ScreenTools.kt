@@ -79,20 +79,24 @@ fun ToolsScreen() {
 @Composable
 private fun SamplingAlarmCard() {
     val ctx = LocalContext.current
-    var tank by remember { mutableStateOf("大缸") }
+    var name by remember { mutableStateOf("") }
     val cal = remember { java.util.Calendar.getInstance() }
     var hour by remember { mutableStateOf(cal.get(java.util.Calendar.HOUR_OF_DAY)) }
     var minute by remember { mutableStateOf(cal.get(java.util.Calendar.MINUTE)) }
-    val label = "${tank}取样"
 
     AppCard {
         Text("取样闹钟", style = MaterialTheme.typography.labelMedium, color = Ink3)
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("大缸", "小缸").forEach { t ->
-                ChoiceChip("$t 取样", tank == t, Modifier.weight(1f)) { tank = t }
-            }
-        }
+        OutlinedTextField(
+            value = name,
+            onValueChange = { if (it.length <= 30) name = it },
+            label = { Text("闹钟名称", style = MaterialTheme.typography.labelSmall) },
+            placeholder = { Text("例如：大缸取样", style = MaterialTheme.typography.bodyMedium, color = Ink3) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            textStyle = MaterialTheme.typography.bodyLarge,
+            colors = fieldColors(),
+        )
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("几点几分", style = MaterialTheme.typography.bodyMedium, color = Ink2)
@@ -115,7 +119,12 @@ private fun SamplingAlarmCard() {
             }
         }
         Spacer(Modifier.height(10.dp))
-        PrimaryButton("设置闹钟（$label）", Modifier.fillMaxWidth()) {
+        PrimaryButton("设置闹钟", Modifier.fillMaxWidth()) {
+            val label = name.trim()
+            if (label.isEmpty()) {
+                Toast.makeText(ctx, "先写一下闹钟名称", Toast.LENGTH_SHORT).show()
+                return@PrimaryButton
+            }
             val via = SystemTimer.alarmAt(ctx, hour, minute, label)
             Toast.makeText(
                 ctx,
@@ -124,12 +133,6 @@ private fun SamplingAlarmCard() {
                 Toast.LENGTH_LONG,
             ).show()
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "到点响的是系统时钟闹钟，闹钟名称就是「$label」，响的时候能看到。",
-            style = MaterialTheme.typography.bodySmall,
-            color = Ink3,
-        )
     }
 }
 
