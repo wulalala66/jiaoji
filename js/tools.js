@@ -32,8 +32,8 @@ function card({ title, subtitle, labels, format, compute, resultBoxes }) {
       const n = Number(s);
       return Number.isFinite(n) ? n : null;
     });
-    const done = nums.every((n) => n !== null);
-    const r = done ? compute(nums) : null;
+    const filled = nums.filter((n) => n !== null);
+    const r = filled.length > 0 ? compute(filled) : null;
     resultBoxes.forEach((b, idx) => {
       const v = r ? b.value(r) : "—";
       boxNodes[idx].querySelector(".result-value").textContent = v;
@@ -112,7 +112,7 @@ export function renderTools(root) {
       title: "拉伸强度",
       labels: ["第 1 次", "第 2 次", "第 3 次"],
       format: decDigits,
-      compute: (n) => n.reduce((a, b) => a + b, 0) / 3,
+      compute: (n) => n.reduce((a, b) => a + b, 0) / n.length,
       resultBoxes: [{ label: "平均值（MPa）", value: (avg) => fmt(avg, 3) }],
     })
   );
@@ -123,7 +123,7 @@ export function renderTools(root) {
       labels: ["第 1 次", "第 2 次", "第 3 次"],
       format: intDigits,
       compute: (n) => {
-        const avg = n.reduce((a, b) => a + b, 0) / 3;
+        const avg = n.reduce((a, b) => a + b, 0) / n.length;
         return { avg, ratio: avg / 25 };
       },
       resultBoxes: [
@@ -139,9 +139,11 @@ export function renderTools(root) {
   elongCard.appendChild(note);
   const refreshNote = () => {
     const inputs = elongCard.querySelectorAll("input");
-    const nums = [...inputs].map((i) => Number(i.value));
-    if (nums.every((n) => Number.isFinite(n)) && nums.length === 3) {
-      const avg = nums.reduce((a, b) => a + b, 0) / 3;
+    const nums = [...inputs]
+      .map((i) => Number(i.value.trim()))
+      .filter((n, idx) => inputs[idx].value.trim() !== "" && Number.isFinite(n));
+    if (nums.length > 0) {
+      const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
       note.textContent = `平均值 ÷ 25 = ${fmt(avg / 25, 2)}`;
     } else {
       note.textContent = "";

@@ -135,8 +135,8 @@ private fun SamplingAlarmCard() {
 
 @Composable
 private fun TensileCard(vals: MutableList<String>, focus: List<FocusRequester>, base: Int) {
-    val nums = vals.map { it.toDoubleOrNull() }
-    val avg = if (nums.all { it != null }) nums.sumOf { it!! } / 3.0 else null
+    val nums = vals.map { it.toDoubleOrNull() }.filterNotNull()
+    val avg = if (nums.isNotEmpty()) nums.sum() / nums.size else null
 
     AppCard {
         Text("拉伸强度", style = MaterialTheme.typography.labelMedium, color = Ink3)
@@ -167,8 +167,8 @@ private fun TensileCard(vals: MutableList<String>, focus: List<FocusRequester>, 
 
 @Composable
 private fun ElongationCard(vals: MutableList<String>, focus: List<FocusRequester>, base: Int) {
-    val nums = vals.map { it.toDoubleOrNull() }
-    val avg = if (nums.all { it != null }) nums.sumOf { it!! } / 3.0 else null
+    val nums = vals.map { it.toDoubleOrNull() }.filterNotNull()
+    val avg = if (nums.isNotEmpty()) nums.sum() / nums.size else null
     val ratio = avg?.div(25.0)
 
     AppCard {
