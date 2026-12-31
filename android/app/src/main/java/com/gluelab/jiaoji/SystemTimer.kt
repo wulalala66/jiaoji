@@ -101,6 +101,49 @@ object SystemTimer {
         return null
     }
 
+    // ---------------------------------------------------------------- 取样闹钟（定在几点几分）
+
+    /**
+     * 定在几点几分响的系统闹钟（今天该时刻已过则系统自动顺延到明天），名称 label。
+     * 返回成功的入口名，全失败 null。
+     */
+    fun alarmAt(ctx: Context, hour: Int, minute: Int, label: String): String? {
+        for (a in alarmCandidates(hour, minute, label)) {
+            if (launch(ctx, a.intent)) return a.name
+        }
+        return null
+    }
+
+    private fun alarmCandidates(hour: Int, minute: Int, label: String): List<Attempt> {
+        fun base(skipUi: Boolean) = Intent(AC.ACTION_SET_ALARM)
+            .putExtra(AC.EXTRA_HOUR, hour)
+            .putExtra(AC.EXTRA_MINUTES, minute)
+            .putExtra(AC.EXTRA_MESSAGE, label)
+            .putExtra(AC.EXTRA_SKIP_UI, skipUi)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+        val out = ArrayList<Attempt>()
+        out.add(Attempt("标准 SET_ALARM", base(true)))
+        out.add(Attempt("标准 SET_ALARM（确认页）", base(false)))
+        // 小米：和定时一样，显式指到 HandleSetAlarmActivity（它也接 SET_ALARM）
+        out.add(
+            Attempt(
+                "小米 闹钟（显式）",
+                base(true).setComponent(
+                    ComponentName("com.android.deskclock", "com.android.deskclock.HandleSetAlarmActivity")
+                ),
+            )
+        )
+        // 最后兜底：只把时钟打开（ColorOS 的主界面入口，与定时里的写法一致）
+        out.add(
+            Attempt(
+                "ColorOS 时钟主界面",
+                Intent("com.coloros.alarmclock.AlarmClock").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        )
+        return out
+    }
+
     private fun launch(ctx: Context, intent: Intent): Boolean = try {
         ctx.startActivity(intent)
         true
@@ -135,6 +178,17 @@ object SystemTimer {
                 alarm.intent.action ?: "",
                 try {
                     ctx.packageManager.queryIntentActivities(alarm.intent, 0).size
+                } catch (e: Throwable) {
+                    -1
+                },
+            )
+        )
+        out.add(
+            Probe(
+                "定时刻 SET_ALARM（取样闹钟）",
+                AC.ACTION_SET_ALARM,
+                try {
+                    ctx.packageManager.queryIntentActivities(Intent(AC.ACTION_SET_ALARM), 0).size
                 } catch (e: Throwable) {
                     -1
                 },

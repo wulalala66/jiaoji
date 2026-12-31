@@ -1,7 +1,11 @@
 package com.gluelab.jiaoji
 
+import android.app.TimePickerDialog
+import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -56,6 +61,7 @@ fun ToolsScreen() {
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            SamplingAlarmCard()
             TensileCard(vals = tensile, focus = focus, base = 0)
             ElongationCard(vals = elong, focus = focus, base = 3)
             OutlinedButton(
@@ -67,6 +73,63 @@ fun ToolsScreen() {
             ) { Text("清空", color = Ink, fontSize = 15.sp) }
             Spacer(Modifier.height(18.dp))
         }
+    }
+}
+
+@Composable
+private fun SamplingAlarmCard() {
+    val ctx = LocalContext.current
+    var tank by remember { mutableStateOf("大缸") }
+    val cal = remember { java.util.Calendar.getInstance() }
+    var hour by remember { mutableStateOf(cal.get(java.util.Calendar.HOUR_OF_DAY)) }
+    var minute by remember { mutableStateOf(cal.get(java.util.Calendar.MINUTE)) }
+    val label = "${tank}取样"
+
+    AppCard {
+        Text("取样闹钟", style = MaterialTheme.typography.labelMedium, color = Ink3)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("大缸", "小缸").forEach { t ->
+                ChoiceChip("$t 取样", tank == t, Modifier.weight(1f)) { tank = t }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("几点几分", style = MaterialTheme.typography.bodyMedium, color = Ink2)
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .clip(MaterialTheme.shapes.small)
+                    .background(SoftBg)
+                    .clickable {
+                        TimePickerDialog(ctx, { _, h, m -> hour = h; minute = m }, hour, minute, true).show()
+                    }
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    String.format(Locale.US, "%02d:%02d", hour, minute),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = BrandDark,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        PrimaryButton("设置闹钟（$label）", Modifier.fillMaxWidth()) {
+            val via = SystemTimer.alarmAt(ctx, hour, minute, label)
+            Toast.makeText(
+                ctx,
+                if (via != null) String.format(Locale.US, "已设闹钟：%s %02d:%02d", label, hour, minute)
+                else "这台手机找不到可以设闹钟的时钟 App",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "到点响的是系统时钟闹钟，闹钟名称就是「$label」，响的时候能看到。",
+            style = MaterialTheme.typography.bodySmall,
+            color = Ink3,
+        )
     }
 }
 
