@@ -79,24 +79,26 @@ fun ToolsScreen() {
 private fun SamplingAlarmCard() {
     val ctx = LocalContext.current
     var name by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf("取样") }
     val cal = remember { java.util.Calendar.getInstance() }
     var hour by remember { mutableStateOf(cal.get(java.util.Calendar.HOUR_OF_DAY).toString().padStart(2, '0')) }
     var minute by remember { mutableStateOf(cal.get(java.util.Calendar.MINUTE).toString().padStart(2, '0')) }
+    val preview = if (name.trim().isEmpty()) kind else name.trim() + kind
 
     AppCard {
         Text("取样闹钟", style = MaterialTheme.typography.labelMedium, color = Ink3)
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("取样", "留样").forEach { k ->
-                ChoiceChip(k, name == k, Modifier.weight(1f)) { name = k }
+                ChoiceChip(k, kind == k, Modifier.weight(1f)) { kind = k }
             }
         }
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = name,
             onValueChange = { if (it.length <= 30) name = it },
-            label = { Text("闹钟名称", style = MaterialTheme.typography.labelSmall) },
-            placeholder = { Text("例如：大缸取样", style = MaterialTheme.typography.bodyMedium, color = Ink3) },
+            label = { Text("自定义名称", style = MaterialTheme.typography.labelSmall) },
+            placeholder = { Text("例如：大缸（后面自动加上${kind}）", style = MaterialTheme.typography.bodyMedium, color = Ink3) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             textStyle = MaterialTheme.typography.bodyLarge,
@@ -111,12 +113,12 @@ private fun SamplingAlarmCard() {
             TimeNum(minute, { minute = it }, "分")
         }
         Spacer(Modifier.height(10.dp))
-        PrimaryButton("设置闹钟", Modifier.fillMaxWidth()) {
-            val label = name.trim()
+        PrimaryButton("设置闹钟（$preview）", Modifier.fillMaxWidth()) {
+            val base = name.trim()
+            val label = if (base.isEmpty()) kind else base + kind
             val h = hour.toIntOrNull()
             val m = minute.toIntOrNull()
             when {
-                label.isEmpty() -> Toast.makeText(ctx, "先写一下闹钟名称", Toast.LENGTH_SHORT).show()
                 h == null || h !in 0..23 || m == null || m !in 0..59 ->
                     Toast.makeText(ctx, "时间不对：时 0~23，分 0~59", Toast.LENGTH_SHORT).show()
                 else -> {
