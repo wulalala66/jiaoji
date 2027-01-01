@@ -1,9 +1,7 @@
 package com.gluelab.jiaoji
 
-import android.app.TimePickerDialog
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -81,11 +80,17 @@ private fun SamplingAlarmCard() {
     val ctx = LocalContext.current
     var name by remember { mutableStateOf("") }
     val cal = remember { java.util.Calendar.getInstance() }
-    var hour by remember { mutableStateOf(cal.get(java.util.Calendar.HOUR_OF_DAY)) }
-    var minute by remember { mutableStateOf(cal.get(java.util.Calendar.MINUTE)) }
+    var hour by remember { mutableStateOf(cal.get(java.util.Calendar.HOUR_OF_DAY).toString().padStart(2, '0')) }
+    var minute by remember { mutableStateOf(cal.get(java.util.Calendar.MINUTE).toString().padStart(2, '0')) }
 
     AppCard {
         Text("取样闹钟", style = MaterialTheme.typography.labelMedium, color = Ink3)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("取样", "留样").forEach { k ->
+                ChoiceChip(k, name == k, Modifier.weight(1f)) { name = k }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = name,
@@ -101,39 +106,46 @@ private fun SamplingAlarmCard() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("几点几分", style = MaterialTheme.typography.bodyMedium, color = Ink2)
             Spacer(Modifier.weight(1f))
-            Box(
-                Modifier
-                    .clip(MaterialTheme.shapes.small)
-                    .background(SoftBg)
-                    .clickable {
-                        TimePickerDialog(ctx, { _, h, m -> hour = h; minute = m }, hour, minute, true).show()
-                    }
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    String.format(Locale.US, "%02d:%02d", hour, minute),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = BrandDark,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                )
-            }
+            TimeNum(hour, { hour = it }, "时")
+            Text(" : ", style = MaterialTheme.typography.titleMedium, color = Ink3)
+            TimeNum(minute, { minute = it }, "分")
         }
         Spacer(Modifier.height(10.dp))
         PrimaryButton("设置闹钟", Modifier.fillMaxWidth()) {
             val label = name.trim()
-            if (label.isEmpty()) {
-                Toast.makeText(ctx, "先写一下闹钟名称", Toast.LENGTH_SHORT).show()
-                return@PrimaryButton
+            val h = hour.toIntOrNull()
+            val m = minute.toIntOrNull()
+            when {
+                label.isEmpty() -> Toast.makeText(ctx, "先写一下闹钟名称", Toast.LENGTH_SHORT).show()
+                h == null || h !in 0..23 || m == null || m !in 0..59 ->
+                    Toast.makeText(ctx, "时间不对：时 0~23，分 0~59", Toast.LENGTH_SHORT).show()
+                else -> {
+                    val via = SystemTimer.alarmAt(ctx, h, m, label)
+                    Toast.makeText(
+                        ctx,
+                        if (via != null) String.format(Locale.US, "已设闹钟：%s %02d:%02d", label, h, m)
+                        else "这台手机找不到可以设闹钟的时钟 App",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
             }
-            val via = SystemTimer.alarmAt(ctx, hour, minute, label)
-            Toast.makeText(
-                ctx,
-                if (via != null) String.format(Locale.US, "已设闹钟：%s %02d:%02d", label, hour, minute)
-                else "这台手机找不到可以设闹钟的时钟 App",
-                Toast.LENGTH_LONG,
-            ).show()
         }
     }
+}
+
+/** 时间输入的小格子：只收两位数字 */
+@Composable
+private fun TimeNum(value: String, onChange: (String) -> Unit, label: String) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { v -> onChange(v.filter { it.isDigit() }.take(2)) },
+        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+        singleLine = true,
+        modifier = Modifier.width(74.dp),
+        textStyle = MaterialTheme.typography.titleMedium,
+        colors = fieldColors(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+    )
 }
 
 @Composable
